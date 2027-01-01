@@ -28,23 +28,22 @@ public sealed class BlockEntityPenMarker : BlockEntity
         if (api.Side == EnumAppSide.Server)
         {
             Manager?.Register(this);
-            RegisterGameTickListener(RefreshGeometry, 2000);
         }
     }
 
-    private void RefreshGeometry(float dt)
+    public void UpdateDisplay(bool active, string status, PenGeometry? geometry, int count)
     {
-        Manager?.Register(this);
-        var geometry = PenGeometry.Scan(Api.World.BlockAccessor, Pos);
-        Geometry = geometry.Valid ? geometry : null;
-        int area = geometry.Valid ? geometry.Interior.Count : 0;
-        int count = Manager?.Count(PenId) ?? 0;
-        if (ScanStatus == geometry.Status && Area == area && Width == geometry.Width && Length == geometry.Length && RegisteredAnimals == count) return;
+        Active = active;
+        Geometry = geometry;
+        int area = geometry?.Interior.Count ?? 0;
+        int width = geometry?.Width ?? 0;
+        int length = geometry?.Length ?? 0;
+        if (ScanStatus == status && Area == area && Width == width && Length == length && RegisteredAnimals == count) return;
         RegisteredAnimals = count;
-        ScanStatus = geometry.Status;
+        ScanStatus = status;
         Area = area;
-        Width = geometry.Width;
-        Length = geometry.Length;
+        Width = width;
+        Length = length;
         MarkDirty(true);
     }
 
@@ -64,6 +63,7 @@ public sealed class BlockEntityPenMarker : BlockEntity
     {
         if (Api.Side != EnumAppSide.Server) return;
         Active = !Active;
+        Manager?.SetActive(this);
         MarkDirty(true);
     }
 
