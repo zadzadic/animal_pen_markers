@@ -100,12 +100,12 @@ public sealed class PenManager
             if (!markers.TryGetValue(assignment.PenId, out var marker)) continue;
             var geometry = marker.Geometry;
             if (geometry == null) continue;
-            if (!pendingRestore.Contains(pair.Key) && geometry.Contains(entity.ServerPos.X, entity.ServerPos.Z))
+            if (!pendingRestore.Contains(pair.Key) && geometry.Contains(entity.Pos.X, entity.Pos.Z))
             {
                 SavePosition(assignment, entity);
                 continue;
             }
-            if (!marker.Active) { pendingRestore.Remove(pair.Key); if (!geometry.Contains(entity.ServerPos.X, entity.ServerPos.Z)) animals.Remove(pair.Key); continue; }
+            if (!marker.Active) { pendingRestore.Remove(pair.Key); if (!geometry.Contains(entity.Pos.X, entity.Pos.Z)) animals.Remove(pair.Key); continue; }
             Restore(entity, assignment, marker);
         }
 
@@ -117,12 +117,12 @@ public sealed class PenManager
             var nearby = api.World.GetEntitiesAround(center, 22, 4, e => e is EntityAgent && e is not EntityPlayer && e.Alive);
             foreach (var entity in nearby)
             {
-                if (animals.ContainsKey(entity.EntityId) || !geometry.Contains(entity.ServerPos.X, entity.ServerPos.Z)) continue;
+                if (animals.ContainsKey(entity.EntityId) || !geometry.Contains(entity.Pos.X, entity.Pos.Z)) continue;
                 // Require a creature with an AI task configuration; exclude explicitly non-creature agents.
                 if (entity.Properties.Server?.Behaviors == null) continue;
                 bool hasAi = false;
                 foreach (var behavior in entity.Properties.Server.Behaviors)
-                    if (behavior.Code == "taskai") { hasAi = true; break; }
+                    if (behavior.PropertyName() == "taskai") { hasAi = true; break; }
                 if (!hasAi) continue;
                 var assignment = new Assignment { PenId = marker.PenId, EntityCode = entity.Code.ToString() };
                 SavePosition(assignment, entity);
@@ -168,7 +168,7 @@ public sealed class PenManager
     {
         pendingRestore.Remove(entity.EntityId);
         entity.TeleportToDouble(x, y, z);
-        entity.ServerPos.Motion.Set(0, 0, 0);
+        entity.Pos.Motion.Set(0, 0, 0);
     }
 
     private bool CanPlace(Entity entity, BlockEntityPenMarker marker, double x, double y, double z)
@@ -198,8 +198,8 @@ public sealed class PenManager
 
     private static void SavePosition(Assignment assignment, Entity entity)
     {
-        assignment.X = entity.ServerPos.X;
-        assignment.Y = entity.ServerPos.Y;
-        assignment.Z = entity.ServerPos.Z;
+        assignment.X = entity.Pos.X;
+        assignment.Y = entity.Pos.Y;
+        assignment.Z = entity.Pos.Z;
     }
 }
