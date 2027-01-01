@@ -1,0 +1,20 @@
+{
+  "ingredientPattern": "P,P,S",
+  "width": 1,
+  "height": 3,
+  "ingredients": {
+    "P": {
+      "type": "item",
+      "code": "game:plank-oak"
+    },
+    "S": {
+      "type": "item",
+      "code": "game:stick"
+    }
+  },
+  "output": {
+    "type": "block",
+    "code": "animalpens:penmarker-standing-north",
+    "quantity": 1
+  }
+}
