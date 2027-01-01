@@ -1,0 +1,34 @@
+name: Build Animal Pens
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Download Vintage Story server
+        run: |
+          mkdir -p "$RUNNER_TEMP/vs"
+          curl --fail --location --retry 3 https://cdn.vintagestory.at/gamefiles/stable/vs_server_linux-x64_1.22.8.tar.gz -o "$RUNNER_TEMP/vs.tar.gz"
+          tar -xzf "$RUNNER_TEMP/vs.tar.gz" -C "$RUNNER_TEMP/vs"
+          api=$(find "$RUNNER_TEMP/vs" -name VintagestoryAPI.dll -print -quit)
+          test -n "$api"
+          echo "VINTAGE_STORY=$(dirname "$api")" >> "$GITHUB_ENV"
+      - name: Build
+        run: dotnet build -c Release -o dist/build
+      - name: Package
+        run: |
+          mkdir -p dist/package
+          cp dist/build/AnimalPens.dll modinfo.json dist/package/
+          cd dist/package
+          zip ../animalpens-0.1.0.zip AnimalPens.dll modinfo.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animalpens-0.1.0
+          path: dist/animalpens-0.1.0.zip
