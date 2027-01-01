@@ -195,6 +195,11 @@ public sealed class PenManager
 
     public bool IsRegistered(long entityId) => animals.ContainsKey(entityId);
 
+    public bool ProtectFromDespawn(long entityId)
+        => animals.TryGetValue(entityId, out var assignment)
+        && pens.TryGetValue(assignment.PenId, out var pen)
+        && pen.Active && pen.Geometry != null;
+
     private bool Restore(Entity entity, Assignment assignment, PenRecord marker)
     {
         var geometry = marker.Geometry;
