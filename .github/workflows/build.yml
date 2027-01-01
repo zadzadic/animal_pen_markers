@@ -26,8 +26,9 @@ jobs:
         run: |
           mkdir -p dist/package
           cp dist/build/AnimalPens.dll modinfo.json dist/package/
+          cp -r assets dist/package/
           cd dist/package
-          zip ../animalpens-0.1.0.zip AnimalPens.dll modinfo.json
+          zip -r ../animalpens-0.1.0.zip AnimalPens.dll modinfo.json assets
       - uses: actions/upload-artifact@v4
         with:
           name: animalpens-0.1.0
