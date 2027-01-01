@@ -1,0 +1,14 @@
+{
+  "type": "code",
+  "modid": "animalpens",
+  "name": "Animal Pens",
+  "authors": [
+    "zadzadic"
+  ],
+  "description": "Persistent animal pens and containment.",
+  "version": "0.1.0",
+  "dependencies": {
+    "game": "1.22.8"
+  },
+  "side": "Universal"
+}
