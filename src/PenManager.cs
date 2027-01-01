@@ -42,6 +42,7 @@ public sealed class PenManager
         api.Event.OnEntityLoaded += OnEntityLoaded;
         api.Event.OnEntitySpawn += OnEntityLoaded;
         api.Event.OnEntityDeath += OnEntityDeath;
+        api.Event.OnEntityDespawn += OnEntityDespawn;
         api.Event.DidBreakBlock += (player, oldId, sel) => { if (player != null) Changed(sel.Position, false); };
         api.Event.DidPlaceBlock += (player, oldId, sel, stack) => { if (player != null) Changed(sel.Position, true); };
     }
@@ -70,13 +71,18 @@ public sealed class PenManager
 
     private void Save()
     {
+        foreach (var pair in animals)
+        {
+            var entity = api.World.GetEntityById(pair.Key);
+            if (entity != null) RecordPosition(entity);
+        }
         api.WorldManager.SaveGame.StoreData(PenKey, JsonSerializer.SerializeToUtf8Bytes(pens, JsonOptions));
         api.WorldManager.SaveGame.StoreData(SaveKey, JsonSerializer.SerializeToUtf8Bytes(animals, JsonOptions));
     }
 
     private void OnEntityDeath(Entity entity, DamageSource source)
     {
-        animals.Remove(entity.EntityId);
+        if (animals.Remove(entity.EntityId, out var assignment) && pens.TryGetValue(assignment.PenId, out var pen)) Sync(pen);
         pendingRestore.Remove(entity.EntityId);
     }
 
@@ -100,6 +106,7 @@ public sealed class PenManager
             pen = new PenRecord { PenId = marker.PenId, X = marker.Pos.X, Y = marker.Pos.Y, Z = marker.Pos.Z, Active = marker.Active };
             pens[pen.PenId] = pen;
             Scan(pen);
+            Discover(pen);
         }
         Sync(pen);
     }
@@ -108,7 +115,9 @@ public sealed class PenManager
     {
         if (!pens.TryGetValue(marker.PenId, out var pen)) return;
         pen.Active = marker.Active;
-        if (pen.Active) Scan(pen);
+        if (pen.Active) { Scan(pen); Discover(pen); }
+        else foreach (var id in new List<long>(animals.Keys))
+            if (animals[id].PenId == pen.PenId) { animals.Remove(id); pendingRestore.Remove(id); }
         Sync(pen);
     }
 
@@ -128,6 +137,7 @@ public sealed class PenManager
             bool nearby = Math.Abs(pos.X - pen.X) <= 15 && Math.Abs(pos.Z - pen.Z) <= 15;
             if (!boundary && !(placed && pen.Geometry == null && nearby)) continue;
             Scan(pen);
+            Discover(pen);
             Sync(pen);
         }
     }
@@ -154,43 +164,44 @@ public sealed class PenManager
         return count;
     }
 
-    public void Tick(float dt)
+    private void Discover(PenRecord pen)
     {
-        foreach (var pair in new List<KeyValuePair<long, Assignment>>(animals))
-        {
-            var entity = api.World.GetEntityById(pair.Key);
-            if (entity == null) continue;
-            if (!entity.Alive) { animals.Remove(pair.Key); continue; }
-            var assignment = pair.Value;
-            if (!pens.TryGetValue(assignment.PenId, out var marker)) continue;
-            var geometry = marker.Geometry;
-            if (!marker.Active) { pendingRestore.Remove(pair.Key); animals.Remove(pair.Key); continue; }
-            if (geometry == null) continue;
-            if (!pendingRestore.Contains(pair.Key) && geometry.Contains(entity.Pos.X, entity.Pos.Z))
-            {
-                SavePosition(assignment, entity);
-                continue;
-            }
-            if (!marker.Active) { pendingRestore.Remove(pair.Key); if (!geometry.Contains(entity.Pos.X, entity.Pos.Z)) animals.Remove(pair.Key); continue; }
-            Restore(entity, assignment, marker);
-        }
+        if (!pen.Active || pen.Geometry == null) return;
+        var center = new Vec3d(pen.X + 0.5, pen.Y + 0.5, pen.Z + 0.5);
+        foreach (var entity in api.World.GetEntitiesAround(center, 22, 4, e => e is EntityAgent && e is not EntityPlayer && e.Alive))
+            if (pen.Geometry.Contains(entity.Pos.X, entity.Pos.Z)) Assign(entity, pen);
+    }
 
-        foreach (var marker in pens.Values)
-        {
-            var geometry = marker.Geometry;
-            Sync(marker);
-            if (!marker.Active || geometry == null || !markers.ContainsKey(marker.PenId)) continue;
-            var center = new Vec3d(marker.Pos.X + 0.5, marker.Pos.Y + 0.5, marker.Pos.Z + 0.5);
-            var nearby = api.World.GetEntitiesAround(center, 22, 4, e => e is EntityAgent && e is not EntityPlayer && e.Alive);
-            foreach (var entity in nearby)
-            {
-                if (animals.ContainsKey(entity.EntityId) || !geometry.Contains(entity.Pos.X, entity.Pos.Z)) continue;
-                var assignment = new Assignment { PenId = marker.PenId, EntityCode = entity.Code.ToString() };
-                SavePosition(assignment, entity);
-                animals.Add(entity.EntityId, assignment);
-                api.Logger.Notification("Animal Pens: registered {0} ({1}) in pen {2}", entity.Code, entity.EntityId, marker.PenId);
-            }
-        }
+    private void Assign(Entity entity, PenRecord pen)
+    {
+        if (animals.ContainsKey(entity.EntityId)) return;
+        var assignment = new Assignment { PenId = pen.PenId, EntityCode = entity.Code.ToString() };
+        SavePosition(assignment, entity);
+        animals.Add(entity.EntityId, assignment);
+        Sync(pen);
+    }
+
+    public void RegisterOffspring(Entity parent, Entity child)
+    {
+        if (animals.TryGetValue(parent.EntityId, out var assignment) &&
+            pens.TryGetValue(assignment.PenId, out var pen) && pen.Active)
+            Assign(child, pen);
+    }
+
+    public PenGeometry? NavigationGeometry(Entity entity)
+        => animals.TryGetValue(entity.EntityId, out var assignment)
+        && pens.TryGetValue(assignment.PenId, out var pen) && pen.Active ? pen.Geometry : null;
+
+    private void RecordPosition(Entity entity)
+    {
+        if (animals.TryGetValue(entity.EntityId, out var assignment) &&
+            NavigationGeometry(entity)?.Contains(entity.Pos.X, entity.Pos.Z) == true)
+            SavePosition(assignment, entity);
+    }
+
+    private void OnEntityDespawn(Entity entity, EntityDespawnData reason)
+    {
+        if (reason.Reason == EnumDespawnReason.Unload) RecordPosition(entity);
     }
 
     public bool IsRegistered(long entityId) => animals.ContainsKey(entityId);
