@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Server;
@@ -12,13 +13,57 @@ public sealed class PenManager
     private readonly ICoreServerAPI api;
     private readonly Dictionary<string, BlockEntityPenMarker> markers = new();
     private readonly Dictionary<long, Assignment> animals = new();
-    private sealed class Assignment
+    public sealed class Assignment
     {
         public string PenId = "";
         public double X, Y, Z;
+        public string EntityCode = "";
     }
 
-    public PenManager(ICoreServerAPI api) { this.api = api; }
+    private const string SaveKey = "animalpens-assignments-v1";
+    private static readonly JsonSerializerOptions JsonOptions = new() { IncludeFields = true };
+
+    public PenManager(ICoreServerAPI api)
+    {
+        this.api = api;
+        api.Event.SaveGameLoaded += Load;
+        api.Event.GameWorldSave += Save;
+        api.Event.OnEntityLoaded += OnEntityLoaded;
+        api.Event.OnEntitySpawn += OnEntityLoaded;
+        api.Event.OnEntityDeath += OnEntityDeath;
+    }
+
+    private void Load()
+    {
+        var bytes = api.WorldManager.SaveGame.GetData(SaveKey);
+        if (bytes == null || bytes.Length == 0) return;
+        try
+        {
+            var records = JsonSerializer.Deserialize<Dictionary<long, Assignment>>(bytes, JsonOptions);
+            if (records == null) return;
+            animals.Clear();
+            foreach (var record in records) animals[record.Key] = record.Value;
+        }
+        catch (Exception ex) { api.Logger.Error("Animal Pens registry load failed: {0}", ex); }
+    }
+
+    private void Save()
+    {
+        api.WorldManager.SaveGame.StoreData(SaveKey, JsonSerializer.SerializeToUtf8Bytes(animals, JsonOptions));
+    }
+
+    private void OnEntityDeath(Entity entity, DamageSource source)
+    {
+        animals.Remove(entity.EntityId);
+    }
+
+    private readonly HashSet<long> pendingRestore = new();
+
+    private void OnEntityLoaded(Entity entity)
+    {
+        if (animals.ContainsKey(entity.EntityId)) pendingRestore.Add(entity.EntityId);
+    }
+
 
     public void Register(BlockEntityPenMarker marker)
     {
@@ -51,12 +96,12 @@ public sealed class PenManager
             if (!markers.TryGetValue(assignment.PenId, out var marker)) continue;
             var geometry = marker.Geometry;
             if (geometry == null) continue;
-            if (geometry.Contains(entity.ServerPos.X, entity.ServerPos.Z))
+            if (!pendingRestore.Contains(pair.Key) && geometry.Contains(entity.ServerPos.X, entity.ServerPos.Z))
             {
                 SavePosition(assignment, entity);
                 continue;
             }
-            if (!marker.Active) { animals.Remove(pair.Key); continue; }
+            if (!marker.Active) { pendingRestore.Remove(pair.Key); if (!geometry.Contains(entity.ServerPos.X, entity.ServerPos.Z)) animals.Remove(pair.Key); continue; }
             if (!geometry.Contains(assignment.X, assignment.Z)) continue;
             var pos = marker.Pos.Copy();
             pos.X = (int)Math.Floor(assignment.X);
@@ -64,6 +109,7 @@ public sealed class PenManager
             pos.Z = (int)Math.Floor(assignment.Z);
             if (api.World.BlockAccessor.GetChunkAtBlockPos(pos) == null) continue;
             if (api.World.BlockAccessor.GetBlock(pos).GetCollisionBoxes(api.World.BlockAccessor, pos) is { Length: > 0 }) continue;
+            pendingRestore.Remove(pair.Key);
             entity.TeleportToDouble(assignment.X, assignment.Y, assignment.Z);
             entity.ServerPos.Motion.Set(0, 0, 0);
         }
@@ -83,7 +129,7 @@ public sealed class PenManager
                 foreach (var behavior in entity.Properties.Server.Behaviors)
                     if (behavior.Code == "taskai") { hasAi = true; break; }
                 if (!hasAi) continue;
-                var assignment = new Assignment { PenId = marker.PenId };
+                var assignment = new Assignment { PenId = marker.PenId, EntityCode = entity.Code.ToString() };
                 SavePosition(assignment, entity);
                 animals.Add(entity.EntityId, assignment);
             }
