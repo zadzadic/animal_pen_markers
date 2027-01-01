@@ -7,12 +7,12 @@ namespace AnimalPens;
 public sealed class PenGeometry
 {
     public const int MaxSpan = 15;
-    public HashSet<(int X, int Z)> Interior { get; } = new();
-    public HashSet<(int X, int Z)> Boundary { get; } = new();
-    public int Y { get; private set; }
-    public int Width { get; private set; }
-    public int Length { get; private set; }
-    public string Status { get; private set; } = "Unscanned";
+    public HashSet<(int X, int Z)> Interior { get; set; } = new();
+    public HashSet<(int X, int Z)> Boundary { get; set; } = new();
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Length { get; set; }
+    public string Status { get; set; } = "Unscanned";
     public bool Valid => Status == "Valid";
 
     public static PenGeometry Scan(IBlockAccessor blocks, BlockPos origin)
