@@ -63,7 +63,7 @@
   },
   "textures": {
     "wood": {
-      "base": "game:block/wood/planks/oak"
+      "base": "game:block/wood/planks/oak1"
     }
   },
   "selectionBoxesByType": {
