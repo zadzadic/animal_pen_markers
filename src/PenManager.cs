@@ -13,6 +13,17 @@ public sealed class PenManager
     private readonly ICoreServerAPI api;
     private readonly Dictionary<string, BlockEntityPenMarker> markers = new();
     private readonly Dictionary<long, Assignment> animals = new();
+    public sealed class PenRecord
+    {
+        public string PenId = "";
+        public int X, Y, Z;
+        public bool Active;
+        public PenGeometry? Geometry;
+        public string Status = "Unscanned";
+        public BlockPos Pos => new BlockPos(X, Y, Z);
+    }
+    private readonly Dictionary<string, PenRecord> pens = new();
+    private const string PenKey = "animalpens-geometry-v1";
     public sealed class Assignment
     {
         public string PenId = "";
@@ -31,10 +42,20 @@ public sealed class PenManager
         api.Event.OnEntityLoaded += OnEntityLoaded;
         api.Event.OnEntitySpawn += OnEntityLoaded;
         api.Event.OnEntityDeath += OnEntityDeath;
+        api.Event.DidBreakBlock += (player, oldId, sel) => { if (player != null) Changed(sel.Position, false); };
+        api.Event.DidPlaceBlock += (player, oldId, sel, stack) => { if (player != null) Changed(sel.Position, true); };
     }
 
     private void Load()
     {
+        var penBytes = api.WorldManager.SaveGame.GetData(PenKey);
+        if (penBytes != null && penBytes.Length > 0)
+        {
+            try {
+                var saved = JsonSerializer.Deserialize<Dictionary<string, PenRecord>>(penBytes, JsonOptions);
+                if (saved != null) foreach (var pair in saved) pens[pair.Key] = pair.Value;
+            } catch (Exception ex) { api.Logger.Error("Animal Pens geometry load failed: {0}", ex); }
+        }
         var bytes = api.WorldManager.SaveGame.GetData(SaveKey);
         if (bytes == null || bytes.Length == 0) return;
         try
@@ -49,6 +70,7 @@ public sealed class PenManager
 
     private void Save()
     {
+        api.WorldManager.SaveGame.StoreData(PenKey, JsonSerializer.SerializeToUtf8Bytes(pens, JsonOptions));
         api.WorldManager.SaveGame.StoreData(SaveKey, JsonSerializer.SerializeToUtf8Bytes(animals, JsonOptions));
     }
 
@@ -64,20 +86,63 @@ public sealed class PenManager
     {
         if (!animals.TryGetValue(entity.EntityId, out var assignment)) return;
         pendingRestore.Add(entity.EntityId);
-        if (markers.TryGetValue(assignment.PenId, out var marker) && marker.Active && marker.Geometry != null)
+        if (pens.TryGetValue(assignment.PenId, out var marker) && marker.Active && marker.Geometry != null)
             Restore(entity, assignment, marker);
     }
 
 
     public void Register(BlockEntityPenMarker marker)
     {
-        if (!string.IsNullOrEmpty(marker.PenId)) markers[marker.PenId] = marker;
+        if (string.IsNullOrEmpty(marker.PenId)) return;
+        markers[marker.PenId] = marker;
+        if (!pens.TryGetValue(marker.PenId, out var pen))
+        {
+            pen = new PenRecord { PenId = marker.PenId, X = marker.Pos.X, Y = marker.Pos.Y, Z = marker.Pos.Z, Active = marker.Active };
+            pens[pen.PenId] = pen;
+            Scan(pen);
+        }
+        Sync(pen);
+    }
+
+    public void SetActive(BlockEntityPenMarker marker)
+    {
+        if (!pens.TryGetValue(marker.PenId, out var pen)) return;
+        pen.Active = marker.Active;
+        if (pen.Active) Scan(pen);
+        Sync(pen);
+    }
+
+    private void Scan(PenRecord pen)
+    {
+        var geometry = PenGeometry.Scan(api.World.BlockAccessor, pen.Pos);
+        pen.Status = geometry.Status;
+        if (geometry.Status != "Waiting for chunks") pen.Geometry = geometry.Valid ? geometry : null;
+    }
+
+    private void Changed(BlockPos pos, bool placed)
+    {
+        foreach (var pen in pens.Values)
+        {
+            if (pos.Y != pen.Y) continue;
+            bool boundary = pen.Geometry?.Boundary.Contains((pos.X, pos.Z)) == true;
+            bool nearby = Math.Abs(pos.X - pen.X) <= 15 && Math.Abs(pos.Z - pen.Z) <= 15;
+            if (!boundary && !(placed && pen.Geometry == null && nearby)) continue;
+            Scan(pen);
+            Sync(pen);
+        }
+    }
+
+    private void Sync(PenRecord pen)
+    {
+        if (markers.TryGetValue(pen.PenId, out var marker))
+            marker.UpdateDisplay(pen.Active, pen.Status, pen.Geometry, Count(pen.PenId));
     }
 
     public void Unregister(BlockEntityPenMarker marker, bool removed)
     {
         markers.Remove(marker.PenId);
         if (!removed) return;
+        pens.Remove(marker.PenId);
         foreach (var id in new List<long>(animals.Keys))
             if (animals[id].PenId == marker.PenId) animals.Remove(id);
     }
@@ -99,6 +164,7 @@ public sealed class PenManager
             var assignment = pair.Value;
             if (!markers.TryGetValue(assignment.PenId, out var marker)) continue;
             var geometry = marker.Geometry;
+            if (!marker.Active) { pendingRestore.Remove(pair.Key); animals.Remove(pair.Key); continue; }
             if (geometry == null) continue;
             if (!pendingRestore.Contains(pair.Key) && geometry.Contains(entity.Pos.X, entity.Pos.Z))
             {
@@ -109,10 +175,11 @@ public sealed class PenManager
             Restore(entity, assignment, marker);
         }
 
-        foreach (var marker in markers.Values)
+        foreach (var marker in pens.Values)
         {
             var geometry = marker.Geometry;
-            if (!marker.Active || geometry == null) continue;
+            Sync(marker);
+            if (!marker.Active || geometry == null || !markers.ContainsKey(marker.PenId)) continue;
             var center = new Vec3d(marker.Pos.X + 0.5, marker.Pos.Y + 0.5, marker.Pos.Z + 0.5);
             var nearby = api.World.GetEntitiesAround(center, 22, 4, e => e is EntityAgent && e is not EntityPlayer && e.Alive);
             foreach (var entity in nearby)
@@ -128,7 +195,7 @@ public sealed class PenManager
 
     public bool IsRegistered(long entityId) => animals.ContainsKey(entityId);
 
-    private bool Restore(Entity entity, Assignment assignment, BlockEntityPenMarker marker)
+    private bool Restore(Entity entity, Assignment assignment, PenRecord marker)
     {
         var geometry = marker.Geometry;
         if (geometry == null) return false;
@@ -166,7 +233,7 @@ public sealed class PenManager
         entity.Pos.Motion.Set(0, 0, 0);
     }
 
-    private bool CanPlace(Entity entity, BlockEntityPenMarker marker, double x, double y, double z)
+    private bool CanPlace(Entity entity, PenRecord marker, double x, double y, double z)
     {
         var box = entity.CollisionBox;
         var blocks = api.World.BlockAccessor;
