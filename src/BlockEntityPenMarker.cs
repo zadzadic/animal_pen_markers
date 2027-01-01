@@ -9,6 +9,7 @@ public sealed class BlockEntityPenMarker : BlockEntity
 {
     public string PenId { get; private set; } = "";
     public bool Active { get; private set; } = true;
+    private PenManager? Manager => Api?.ModLoader.GetModSystem<AnimalPensSystem>().Manager;
     public PenGeometry? Geometry { get; private set; }
     public string ScanStatus { get; private set; } = "Unscanned";
     public int Area { get; private set; }
@@ -23,11 +24,16 @@ public sealed class BlockEntityPenMarker : BlockEntity
             PenId = Guid.NewGuid().ToString("N");
             MarkDirty(true);
         }
-        if (api.Side == EnumAppSide.Server) RegisterGameTickListener(RefreshGeometry, 2000);
+        if (api.Side == EnumAppSide.Server)
+        {
+            Manager?.Register(this);
+            RegisterGameTickListener(RefreshGeometry, 2000);
+        }
     }
 
     private void RefreshGeometry(float dt)
     {
+        Manager?.Register(this);
         var geometry = PenGeometry.Scan(Api.World.BlockAccessor, Pos);
         Geometry = geometry.Valid ? geometry : null;
         int area = geometry.Valid ? geometry.Interior.Count : 0;
@@ -37,6 +43,18 @@ public sealed class BlockEntityPenMarker : BlockEntity
         Width = geometry.Width;
         Length = geometry.Length;
         MarkDirty(true);
+    }
+
+    public override void OnBlockUnloaded()
+    {
+        Manager?.Unregister(this, false);
+        base.OnBlockUnloaded();
+    }
+
+    public override void OnBlockRemoved()
+    {
+        Manager?.Unregister(this, true);
+        base.OnBlockRemoved();
     }
 
     public void Toggle()
