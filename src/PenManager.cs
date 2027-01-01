@@ -162,7 +162,7 @@ public sealed class PenManager
             if (entity == null) continue;
             if (!entity.Alive) { animals.Remove(pair.Key); continue; }
             var assignment = pair.Value;
-            if (!markers.TryGetValue(assignment.PenId, out var marker)) continue;
+            if (!pens.TryGetValue(assignment.PenId, out var marker)) continue;
             var geometry = marker.Geometry;
             if (!marker.Active) { pendingRestore.Remove(pair.Key); animals.Remove(pair.Key); continue; }
             if (geometry == null) continue;
