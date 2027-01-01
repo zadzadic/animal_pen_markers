@@ -1,0 +1,167 @@
+{
+  "code": "penmarker",
+  "class": "BlockPenMarker",
+  "entityClass": "PenMarker",
+  "variantgroups": [
+    {
+      "code": "mount",
+      "states": [
+        "standing",
+        "mounted"
+      ]
+    },
+    {
+      "code": "side",
+      "states": [
+        "north",
+        "east",
+        "south",
+        "west"
+      ]
+    }
+  ],
+  "creativeinventory": {
+    "general": [
+      "penmarker-standing-north"
+    ]
+  },
+  "blockmaterial": "Wood",
+  "drawtype": "JSON",
+  "shapeByType": {
+    "penmarker-standing-north": {
+      "base": "block/penmarker-standing",
+      "rotateY": 0
+    },
+    "penmarker-standing-east": {
+      "base": "block/penmarker-standing",
+      "rotateY": 90
+    },
+    "penmarker-standing-south": {
+      "base": "block/penmarker-standing",
+      "rotateY": 180
+    },
+    "penmarker-standing-west": {
+      "base": "block/penmarker-standing",
+      "rotateY": 270
+    },
+    "penmarker-mounted-north": {
+      "base": "block/penmarker-mounted",
+      "rotateY": 0
+    },
+    "penmarker-mounted-east": {
+      "base": "block/penmarker-mounted",
+      "rotateY": 90
+    },
+    "penmarker-mounted-south": {
+      "base": "block/penmarker-mounted",
+      "rotateY": 180
+    },
+    "penmarker-mounted-west": {
+      "base": "block/penmarker-mounted",
+      "rotateY": 270
+    }
+  },
+  "textures": {
+    "wood": {
+      "base": "game:block/wood/planks/oak"
+    }
+  },
+  "selectionBoxesByType": {
+    "penmarker-standing-north": [
+      {
+        "x1": 0.125,
+        "y1": 0,
+        "z1": 0.375,
+        "x2": 0.875,
+        "y2": 0.875,
+        "z2": 0.625
+      }
+    ],
+    "penmarker-standing-east": [
+      {
+        "x1": 0.125,
+        "y1": 0,
+        "z1": 0.375,
+        "x2": 0.875,
+        "y2": 0.875,
+        "z2": 0.625
+      }
+    ],
+    "penmarker-standing-south": [
+      {
+        "x1": 0.125,
+        "y1": 0,
+        "z1": 0.375,
+        "x2": 0.875,
+        "y2": 0.875,
+        "z2": 0.625
+      }
+    ],
+    "penmarker-standing-west": [
+      {
+        "x1": 0.125,
+        "y1": 0,
+        "z1": 0.375,
+        "x2": 0.875,
+        "y2": 0.875,
+        "z2": 0.625
+      }
+    ],
+    "penmarker-mounted-north": [
+      {
+        "x1": 0.125,
+        "y1": 0.25,
+        "z1": 0.875,
+        "x2": 0.875,
+        "y2": 0.75,
+        "z2": 1
+      }
+    ],
+    "penmarker-mounted-east": [
+      {
+        "x1": 0,
+        "y1": 0.25,
+        "z1": 0.125,
+        "x2": 0.125,
+        "y2": 0.75,
+        "z2": 0.875
+      }
+    ],
+    "penmarker-mounted-south": [
+      {
+        "x1": 0.125,
+        "y1": 0.25,
+        "z1": 0,
+        "x2": 0.875,
+        "y2": 0.75,
+        "z2": 0.125
+      }
+    ],
+    "penmarker-mounted-west": [
+      {
+        "x1": 0.875,
+        "y1": 0.25,
+        "z1": 0.125,
+        "x2": 1,
+        "y2": 0.75,
+        "z2": 0.875
+      }
+    ]
+  },
+  "collisionBoxes": [],
+  "sideSolid": {
+    "all": false
+  },
+  "sideOpaque": {
+    "all": false
+  },
+  "drops": [
+    {
+      "type": "block",
+      "code": "penmarker-standing-north",
+      "quantity": {
+        "avg": 1
+      }
+    }
+  ]
+}
