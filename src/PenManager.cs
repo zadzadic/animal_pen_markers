@@ -118,15 +118,10 @@ public sealed class PenManager
             foreach (var entity in nearby)
             {
                 if (animals.ContainsKey(entity.EntityId) || !geometry.Contains(entity.Pos.X, entity.Pos.Z)) continue;
-                // Require a creature with an AI task configuration; exclude explicitly non-creature agents.
-                if (entity.Properties.Server?.Behaviors == null) continue;
-                bool hasAi = false;
-                foreach (var behavior in entity.Properties.Server.Behaviors)
-                    if (behavior.PropertyName() == "taskai") { hasAi = true; break; }
-                if (!hasAi) continue;
                 var assignment = new Assignment { PenId = marker.PenId, EntityCode = entity.Code.ToString() };
                 SavePosition(assignment, entity);
                 animals.Add(entity.EntityId, assignment);
+                api.Logger.Notification("Animal Pens: registered {0} ({1}) in pen {2}", entity.Code, entity.EntityId, marker.PenId);
             }
         }
     }
