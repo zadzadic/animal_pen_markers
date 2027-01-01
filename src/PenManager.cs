@@ -55,13 +55,17 @@ public sealed class PenManager
     private void OnEntityDeath(Entity entity, DamageSource source)
     {
         animals.Remove(entity.EntityId);
+        pendingRestore.Remove(entity.EntityId);
     }
 
     private readonly HashSet<long> pendingRestore = new();
 
     private void OnEntityLoaded(Entity entity)
     {
-        if (animals.ContainsKey(entity.EntityId)) pendingRestore.Add(entity.EntityId);
+        if (!animals.TryGetValue(entity.EntityId, out var assignment)) return;
+        pendingRestore.Add(entity.EntityId);
+        if (markers.TryGetValue(assignment.PenId, out var marker) && marker.Active && marker.Geometry != null)
+            Restore(entity, assignment, marker);
     }
 
 
@@ -102,16 +106,7 @@ public sealed class PenManager
                 continue;
             }
             if (!marker.Active) { pendingRestore.Remove(pair.Key); if (!geometry.Contains(entity.ServerPos.X, entity.ServerPos.Z)) animals.Remove(pair.Key); continue; }
-            if (!geometry.Contains(assignment.X, assignment.Z)) continue;
-            var pos = marker.Pos.Copy();
-            pos.X = (int)Math.Floor(assignment.X);
-            pos.Y = (int)Math.Floor(assignment.Y);
-            pos.Z = (int)Math.Floor(assignment.Z);
-            if (api.World.BlockAccessor.GetChunkAtBlockPos(pos) == null) continue;
-            if (api.World.BlockAccessor.GetBlock(pos).GetCollisionBoxes(api.World.BlockAccessor, pos) is { Length: > 0 }) continue;
-            pendingRestore.Remove(pair.Key);
-            entity.TeleportToDouble(assignment.X, assignment.Y, assignment.Z);
-            entity.ServerPos.Motion.Set(0, 0, 0);
+            Restore(entity, assignment, marker);
         }
 
         foreach (var marker in markers.Values)
@@ -134,6 +129,71 @@ public sealed class PenManager
                 animals.Add(entity.EntityId, assignment);
             }
         }
+    }
+
+    public bool IsRegistered(long entityId) => animals.ContainsKey(entityId);
+
+    private bool Restore(Entity entity, Assignment assignment, BlockEntityPenMarker marker)
+    {
+        var geometry = marker.Geometry;
+        if (geometry == null) return false;
+        if (geometry.Contains(assignment.X, assignment.Z) &&
+            CanPlace(entity, marker, assignment.X, assignment.Y, assignment.Z))
+        {
+            Move(entity, assignment.X, assignment.Y, assignment.Z);
+            return true;
+        }
+
+        var cells = new List<(int X, int Z)>(geometry.Interior);
+        cells.Sort((a, b) => Distance(a, assignment).CompareTo(Distance(b, assignment)));
+        foreach (var cell in cells)
+        {
+            foreach (int dy in new[] { 0, 1, -1, 2, -2 })
+            {
+                double x = cell.X + 0.5, y = geometry.Y + dy, z = cell.Z + 0.5;
+                if (!CanPlace(entity, marker, x, y, z)) continue;
+                assignment.X = x; assignment.Y = y; assignment.Z = z;
+                Move(entity, x, y, z);
+                return true;
+            }
+        }
+        pendingRestore.Add(entity.EntityId);
+        return false;
+    }
+
+    private static double Distance((int X, int Z) cell, Assignment a)
+        => Math.Pow(cell.X + 0.5 - a.X, 2) + Math.Pow(cell.Z + 0.5 - a.Z, 2);
+
+    private void Move(Entity entity, double x, double y, double z)
+    {
+        pendingRestore.Remove(entity.EntityId);
+        entity.TeleportToDouble(x, y, z);
+        entity.ServerPos.Motion.Set(0, 0, 0);
+    }
+
+    private bool CanPlace(Entity entity, BlockEntityPenMarker marker, double x, double y, double z)
+    {
+        var box = entity.CollisionBox;
+        var blocks = api.World.BlockAccessor;
+        var pos = marker.Pos.Copy();
+        double minX = x + box.X1, maxX = x + box.X2;
+        double minY = y + box.Y1, maxY = y + box.Y2;
+        double minZ = z + box.Z1, maxZ = z + box.Z2;
+        const double epsilon = 0.00001;
+        for (int bx = (int)Math.Floor(minX); bx <= (int)Math.Floor(maxX - epsilon); bx++)
+        for (int by = (int)Math.Floor(minY); by <= (int)Math.Floor(maxY - epsilon); by++)
+        for (int bz = (int)Math.Floor(minZ); bz <= (int)Math.Floor(maxZ - epsilon); bz++)
+        {
+            pos.X = bx; pos.Y = by; pos.Z = bz;
+            if (blocks.GetChunkAtBlockPos(pos) == null) return false;
+            var collisions = blocks.GetBlock(pos).GetCollisionBoxes(blocks, pos);
+            if (collisions == null) continue;
+            foreach (var c in collisions)
+                if (minX < bx+c.X2 && maxX > bx+c.X1 &&
+                    minY < by+c.Y2 && maxY > by+c.Y1 &&
+                    minZ < bz+c.Z2 && maxZ > bz+c.Z1) return false;
+        }
+        return true;
     }
 
     private static void SavePosition(Assignment assignment, Entity entity)
